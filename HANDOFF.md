@@ -120,7 +120,7 @@ FdatHeader 实测：`magic=UDTRFIRM` `version=0100` `modeType='U'` `luwFlag='N'`
 
 布局闭合：`512 + 1,253,376 + 1,018,763,264 = 1,020,017,152` ✅
 
-A6700 分区：`nflasha15`=673,741,824（AP 根 ext2）／`nflasha5`=248,637,568（WBI 快照）／
+> **设备侧完整结构（分区表 + 17 个分区的实测格式）见 `docs/108-nflasha-structure-map.md`。**`r`n`r`nA6700 分区：`nflasha15`=673,741,824（AP 根 ext2）／`nflasha5`=248,637,568（WBI 快照）／
 `nflasha3`=32,762,880（内核）／`nflasha8`=25,008,128（CP）／`nflasha7`=5,222,400。
 
 ### 2.6 识别层 vs 执行层 —— 本项目最重要的结论
@@ -378,6 +378,59 @@ CST 作为总项目，保留对以下逆向材料的引用（**不在本仓库�
 
 **官方脚本的原子性低于社区实现**（对比 `fl23_files.c` 的 `O_EXCL` + 哈希 + rename），
 这是评估时必须注意的不对称。
+
+---
+
+# 追加工作记录（2026-12-03 / 12-04）
+
+## 里程碑：Windows 上打通 fastboot（12-03）
+
+**之前所有失败的原因不是载荷、不是接线 —— 是 USB 高速握手卡在信号边缘。**
+
+| 条件 | 说明 |
+|---|---|
+| 短而好的 USB 2.0 数据线 | 必须 |
+| 经过 hub（雷电转接器即可） | 必须 |
+
+改完立刻认出 `18D1:4EE0` ✓ 读速 **≈15 MB/s**。
+
+## 首次抓取成果
+
+| 项 | 值 |
+|---|---|
+| `product` | `A6700-AP-read-candidate` **v0.5** |
+| 分区表 | **21 行**（已解析格式：16 B 表项，type 4=ext2 / 5=fat / 6=wbi2） |
+| 抓取量 | nflasha 前 **25,100,288 B** |
+| **关键发现** | **只有前 64 KiB 是明文，`0x10000` 起全部密文**（熵 8.00）✗ |
+
+## 静态分析补充（12-04，详见 `docs/10`）
+
+| 发现 | 内容 |
+|---|---|
+| `/bin/up.sh` | 7 种更新模式（`mode`/`mode3`/`mode6`…）+ `ud_send_lsi.elf` 通知 LSI |
+| `/bin/ud_datcnv.elf` | `dat4` 编解码 = **半字节打包 + 倒序**（无加密库 ✓） |
+| 版本存储 | `/setting/updater/dat4`（编码后）；`dat2`(model)/`dat3`(region) 在 nflasha1 vfat |
+| **UART 控制台** | `console=ttyAMA0,460800n8 amba2.console=1` ⭐ |
+| 载荷 | DWC3（`depcmd`）、控制器代号 `cetus`、未公开命令 **`oem dumpbrom`** |
+| 看门狗 | **不在 AP、不在载荷** ✗ → 指向 bootloader/LSI |
+
+## 载荷能力边界（重要）
+
+> **只读，无写路径。** 能：`getvar` / `oem partition` / `oem partition dump` / `upload` / `oem dumpbrom`
+> 不能：任何 write / erase / flash / 下装
+> **因此不在 fastboot 下做任何实际写入**；要写入先完善载荷，完善载荷先继续抓包探查。
+
+## 下次主任务：eMMC 全量备份
+
+**详见 `docs/12-emmc-backup-plan.md`**，要点：
+
+| 项 | 值 |
+|---|---|
+| 目标 | 读满 nflasha **1.86 GiB** |
+| 耗时 | **≈124 秒**（15 MB/s） |
+| 策略 | 阶段 A 抢关键窗口（`/setting` 20 MiB、WBI 头、分区尾部找 IV）→ 阶段 B 线性读满 |
+| 验收 | 总长 `0x379000 × 512`、每块 sha256、`dat4` 能解出 `2.00`、WBI 头是否明文 |
+| 边界 | **只读**；备份存两块不同磁盘；全程不断电 |
 
 ---
 

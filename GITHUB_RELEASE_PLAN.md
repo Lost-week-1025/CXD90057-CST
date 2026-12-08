@@ -174,7 +174,7 @@ v1.0.0 — CXD90057 壳分析 + ILCE-6700 真机验证
 ```
 CXD90057-CST/
 ├── README.md                    项目首页（中英）
-├── LICENSE                      GPL-3.0 或 MIT（见 §7）
+├── LICENSE                      MIT（见 §7）
 ├── ACKNOWLEDGEMENTS.md          致谢（分类 + 许可证）
 ├── .gitignore                   排除固件/产物
 │
@@ -250,39 +250,39 @@ CXD90057-CST/
 
 ## 7. 许可证选择 / License Choice
 
-### 推荐：GPL-3.0-only
+### 已定：MIT
 
 **理由**：
-- Powerful 用的就是 GPL-3.0-only
-- 防止别人拿去做闭源商业工具
-- 与引用的上游项目兼容（大部分是 MIT / GPL）
+- 最大化采用：任何人都能集成、二次开发、商用，只保留署名
+- 本仓库是「分析记录 + 校验器」，不涉及需要 copyleft 保护的商业逻辑
+- 与引用的上游项目全部兼容（MIT / GPL / LGPL 都可被 MIT 项目引用）
 
-**备选：MIT**
-- 更宽松，适合「纯文档 + 校验器」这种轻量仓库
-- 但防不住商用
+**明确放弃的选项**：
 
-**不推荐：CC BY-NC-SA 4.0**
-- 上游 `fx30-firmware-research` 用的是这个
-- 但它不是软件许可证，`cst_verify.py` 作为软件用它会有兼容问题
+| 选项 | 为什么不选 |
+|---|---|
+| GPL-3.0-only | 同样**允许商用**，却挡住了闭源集成；对本项目是「约束多、收益少」 |
+| CC BY-NC-SA 4.0 | 不是软件许可证，`cst_verify.py` 用它有兼容问题 |
+| PolyForm Noncommercial | 能实现「禁止商用」，但**那就不再是开源**，GitHub 上要标 source-available |
 
-### LICENSE 头部建议
+> ⚠️ **必须记住的一点**：MIT 和 GPL-3.0 **都允许商用**。
+> 想要「禁止商用」只有非开源许可能做到（PolyForm NC / CC BY-NC），
+> 而且不能对仓库里 vendored 的第三方 MIT 代码附加这种限制。
+
+### LICENSE 头部（现状）
 
 ```
-CXD90057-CST
-Copyright (C) 2026 <作者>
+MIT License
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, version 3.
+Copyright (c) 2026 The CXD90057-CST contributors
 
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software ... including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies ...
 ```
 
-**注意**：GPL-3.0 **不允许**额外加「仅供学习」这类用途限制（Powerful 的 AGENTS.md 也强调了这点）。
-如果需要「非商业」，请用 **CC BY-NC-SA 4.0 或 PolyForm Noncommercial**，但那就不再是开源许可证。
+LICENSE 末尾附「范围说明」四条：只覆盖本仓库自有代码、不授予索尼固件任何权利、
+第三方组件保留原许可、不提供担保。
 
 ---
 
@@ -435,7 +435,7 @@ Description (EN): Sony CXD90057 firmware container, encryption and
                   verifier. No firmware, no flashing instructions.
 Description (CN): 索尼 CXD90057 固件容器、加密与完整性层分析，附可复现的
                   离线校验器。不含固件，不含刷机指引。
-License   GPL-3.0-only
+License   MIT
 Topics    sony bionz cxd90057 a6700 firmware reverse-engineering crc32
 首版 Tag  v1.0.0
 不放      BODYDATA.DAT / 改动版固件 / _private/ / _work/

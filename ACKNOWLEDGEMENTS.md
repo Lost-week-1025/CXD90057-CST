@@ -24,6 +24,7 @@ CXD90057-CST 建立在一批公开研究之上。没有这些工作，本项目�
 | **[`PCIEARIA/A6400-Extra-Menu`](https://github.com/PCIEARIA/A6400-Extra-Menu)** | A6400 注入方式的对照：`PTRACE_POKETEXT` 写 `libObj.so` 代码洞穴、12 字节原始序言校验、精确版本地址、可逆性设计。其 `THIRD_PARTY.md` 也是本项目处理 DevCrashDay 授权问题的依据 | PolyForm Noncommercial 1.0.0 |
 | **[`xyzhangxin/sony-a6700-powerful`](https://github.com/xyzhangxin/sony-a6700-powerful)** | A6700 FL2/FL3 解锁、载体文件（`/setting/fl23`）部署框架、Pico + BootROM 的 **只读 fastboot** 工具链与已验证载荷 | 见上游 |
 | **[`Himpq/FireHydrant`](https://github.com/Himpq/FireHydrant)** | CineEI 与固件补丁工程化的早期探索 | 见上游 |
+| **Project-Wildcard-a6700**（本地分析对象） | A6700 功能的**零闪存 RAM 补丁**实现；其 `a6700_features_spec.h` 的 115 条字节补丁表与 POWERFUL 的编辑逐条对应；其 `SAFETY GUARANTEES` 声明与 **stock SHA-256 前置校验**是 113 号文档「SHA 门禁」结论的直接依据；也是本项目字段模型的**第三来源** | 见上游仓库 |
 
 ## 三、QEMU 与动态仿真
 
@@ -34,7 +35,25 @@ CXD90057-CST 建立在一批公开研究之上。没有这些工作，本项目�
 | [QEMU](https://www.qemu.org/) 11.1.2 | 仿真器本体 | GPL-2.0 |
 | [DTC / libfdt](https://git.kernel.org/pub/scm/utils/dtc/dtc.git/) | 设备树编译 | BSD-2-Clause |
 
-## 四、固件格式工具
+## 四、BootROM 与硬件侧
+
+| 项目 | 贡献 | 许可证 |
+|---|---|---|
+| **[`DavidBuchanan314/ILCE-7M4-RE`](https://github.com/DavidBuchanan314/ILCE-7M4-RE)** | 发现「串口 boot 模式」——复位后短时间内向配件口 RX 注入特定位即可进入 BootROM 引导；给出裸机 fastboot 兼容载荷用于 eMMC 分区备份/恢复；指出 eMMC 分区用 AES-XTS 但**无签名校验**，并公开全部密钥推导脚本。**本项目的 BootROM 阶段完全建立在这项工作之上** | 见上游 |
+| **`POWERFUL` 硬件侧** | Pico 串口引导固件（`pico_boot.ino` + `serialboot.pio`）、USB-C 接线方案与验证流程；本项目 fastboot 小板的设计参考 | 见上游（Arduino-Pico LGPL-2.1 / Pico-SDK BSD-3-Clause） |
+| [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) | PIO 与 USB 底层 | BSD-3-Clause |
+| [Earle Philhower Arduino-Pico](https://github.com/earlephilhower/arduino-pico) | Pico Arduino 核心 | LGPL-2.1 |
+
+## 五、本项目直接使用过的第三方运行时
+
+| 项目 | 用途 | 许可证 |
+|---|---|---|
+| [`libusb`](https://libusb.info/) / [`libusb-package`](https://github.com/vpelletier/libusb-package) | USB 通信与 DLL 分发 | LGPL-2.1 |
+| [`pyusb`](https://github.com/pyusb/pyusb) | Python USB 绑定 | BSD-3-Clause |
+| [`PySide6`](https://doc.qt.io/qtforpython-6/) | 校验器界面 | LGPL-3.0 |
+| `A7C II FL2/FL3 preview contributors` | `a6700_unlock` 相机 SDK（校验器 `_lib/vendor/` 内置） | **MIT** |
+
+## 六、固件格式工具
 
 | 项目 | 贡献 | 许可证 |
 |---|---|---|

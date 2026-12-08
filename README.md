@@ -4,80 +4,8 @@
 
 目标机：Sony ILCE-6700（A6700），固件 **2.00**。
 
-## 这个项目要解决什么
-
-**核心问题是救砖**：相机刷坏之后，能不能在没有官方维修的情况下把它救回来。
-
-要做到这件事，必须先回答三个问题：
-
-1. **相机的更新链在哪一步会拦我？** → 识别层 / 执行层分离（本文实测）
-2. **拦我的那道检查，能不能在没有私钥的情况下通过？** → 识别层不验 RSA（真机证实）
-3. **如果我把相机搞坏了，有没有回退的路？** → R0–R4 阶梯 + WBI 快照头（本文整理）
-
-本仓库给出的是这三个问题的**机制答案与验证数据**，
-不是「一键救砖工具」——因为救砖的最后一公里（fastboot 写入 + 防砖保护）
-依赖的硬件工具链仍在准备中。
-
-> 详细路线见 [docs/04-rescue-plan.md](docs/04-rescue-plan.md)（分级 R0–R4）
-> 与 [docs/08-rollback-and-ei-rampatch.md](docs/08-rollback-and-ei-rampatch.md)（回滚阶梯 + 防砖第一道闸）。
-
-## 救砖思路的三条主线
-
-### 主线 1：识别层不验签 —— 让相机「看见」你的固件
-
-```
-识别层  appFw.so     读 FdatHeader[32:34] 决定是否提示更新    ← 不验 RSA
-执行层  nflasha1     updater 验 RSA-2048 后才写 flash        ← 验 RSA
-```
-
-**实测**：改 `versionMinor`（`0x00 → 0x01`）并重算全部可算校验后，
-A6700（2.00）真机弹出了「**2.00 → 2.01**」的更新提示。
-RSA 签名必然失效（无私钥），但识别层根本不看签名。
-
-**这是救砖的基础**：只要能让相机「走到更新流程」，就有机会写回固件。
-
-### 主线 2：版本号可以重算 —— 降级不被拦
-
-索尼的更新链会做「新版本 > 当前版本」比较。但版本号就在
-`FdatHeader[32:33]`（`versionMinor` / `versionMajor`），
-而它受保护的三道校验（header CRC32 / L3 帧 / DEND CRC32）**全部可离线重算**。
-
-**实测**：v2.00 → v2.01 重打包后，L0/L1/L2/L3 全层 `PASS`，
-字节差异只有 2 个 4096 块（文件头 + DEND 区）。
-
-**这意味着**：如果相机被刷到高版本又需要降级，
-理论上可以构造一个「版本号更高但内容是旧版」的包 ——
-**只要执行层的 RSA 能过**。而执行层 RSA 过不了，所以这条路用于「识别」而非「执行」。
-
-### 主线 3：WBI 快照是双刃剑 —— 既是保护也是障碍
-
-`nflasha5` 的前 512 B 是**启动快照头**（`WBI2` magic，1314 sections）：
-
-| 状态 | 行为 | 对救砖的意义 |
-|---|---|---|
-| 快照有效 | 按「上次已知良好」加载 | ✅ 防砖（改坏了能回退） |
-| 快照清零 | 按文件里的新布局加载 | ⚠️ 才能让改动生效，但也失去保护 |
-
-**实测数据**（来自社区工具链 `Hxy-FireHydrant` 的模块）：
-- `wbi rewrite`（写回原样 512 B）→ `verify=OK` 才说明**写通道可用**
-- `wbi clear`（备份 + 清零）→ 改完必须**拔电池冷启动**
-- `wbi restore`（写回备份）→ 恢复旧快照
-
-**防砖第一道闸：`wbi rewrite` 的写通道自检。**
-如果连原样数据都写不进去，任何改动都不要做。
-
-### 救砖分级（当前状态）
-
-| 级别 | 手段 | 需要 | 状态 |
-|---|---|---|---|
-| **R0** | SD 卡放官方包重新更新 | 相机能启动 | ✅ 可行 |
-| **R1** | `up.sh ver` / `modver` | 相机 shell | ⚠️ 只影响识别层 |
-| **R2** | fastboot 写 WBI 头 / 反向写 AP | USB 服务通道 + 工具链 | ❌ **工具在路上** |
-| **R3** | 官方恢复包 | 索尼支持 | ✅ 兜底 |
-| **R4** | 返厂 | — | ✅ 最后手段 |
-
-**R2 是本文最有价值的部分**，也是**唯一还没跑通的部分** ——
-因为 fastboot 工具只有读命令（`oem partition dump`），没有写命令。
+本仓库只做一件事：**把固件外层的封装、校验、加密机制讲清楚，并给出可离线复现的验证器**。
+它不包含固件本体，不提供刷机步骤，也不试图绕过 RSA 私钥。
 
 > ⚠️ **免责声明 / Disclaimer**
 >
@@ -87,6 +15,7 @@ RSA 签名必然失效（无私钥），但识别层根本不看签名。
 > - **不提供**刷机、降级或解锁任何相机的操作指引
 > - 所有结论来自**对官方更新包的离线分析**与**对设备的只读查询**
 > - 任何修改尝试都有变砖与失去保修的真实风险，作者不为此类后果承担责任
+> - **不作任何全设备恢复承诺**：救砖能力只能提供方法与可能性，不保证成功
 > - 商标与固件版权归索尼集团所有
 >
 > This repository is a **reverse-engineering research record**, not a firmware
@@ -113,6 +42,12 @@ RSA 签名必然失效（无私钥），但识别层根本不看签名。
 | [docs/07-platform-crossvalidation.md](docs/07-platform-crossvalidation.md) | 三平台对照（CXD90045 / CXD90057 / FX30 BK4） |
 | [docs/08-rollback-and-ei-rampatch.md](docs/08-rollback-and-ei-rampatch.md) | 回滚阶梯、EI 的 RAM 补丁路径 |
 | [docs/09-ap-mechanism.md](docs/09-ap-mechanism.md) | AP 机制、Powerful 实证、机型差异 |
+| [docs/100-route-a-failed-ram-overlay.md](docs/100-route-a-failed-ram-overlay.md) | Route A 失败复盘（RAM overlay） |
+| [docs/104-appfw-emmc-vs-stock-diff.md](docs/104-appfw-emmc-vs-stock-diff.md) | 设备 appFw 与官方 stock 的逐字节差异 |
+| [docs/106-RULESET-2026-12-08.md](docs/106-RULESET-2026-12-08.md) | **MSC 时序规则集 M1–M17**（操作前必读） |
+| [docs/111-comparison-based-modification-architecture.md](docs/111-comparison-based-modification-architecture.md) | 字段模型与探测原语（四层架构） |
+| [docs/116-toolkit-delivery-and-baseline-verification.md](docs/116-toolkit-delivery-and-baseline-verification.md) | **校验器交付与基线可复核验证** |
+| [tools/cst-6700-verifier/](tools/cst-6700-verifier/) | **基线校验器**（只读，独立子项目，含 README） |
 | [docs/evidence/](docs/evidence/) | 真机验证照片与说明 |
 | [HANDOFF.md](HANDOFF.md) | 项目交接记录（含未完成事项） |
 | [GITHUB_RELEASE_PLAN.md](GITHUB_RELEASE_PLAN.md) | 本仓库的开源发布方案 |
@@ -179,7 +114,7 @@ RSA 签名必然失效（无私钥），所以此产物**不能用于执行更�
 
 ---
 
-## Fastboot
+## 快速开始
 
 需要 Python 3.13 + `pycryptodome`（反汇编另需 `capstone`）。
 把官方 `BODYDATA.DAT` 放到仓库根目录（**本仓库不附带固件**）。
@@ -210,6 +145,43 @@ python tools\dump_appfw.py
 
 ---
 
+## 基线校验器 / Baseline Verifier
+
+`tools/cst-6700-verifier/` —— 判断**设备上有多少字节、在哪些扇区**与官方 v2.00 出厂状态不一致。
+
+- **纯只读**：三个探针的系统调用集合为 `openat/close/write/pread64/fsync`，
+  **不含 `pwrite64`**；源码里 `O_RDWR` 与 `pwrite` 出现次数均为 0
+- **基线来自官方包**：`BODYDATA.DAT`（MD5 `92cefb20…`）→ FDAT → 分区镜像 → AES-XTS → CRC32
+- **覆盖完整**：313 个字段扇区全部落在官方镜像范围内，跳过 0
+- **自带界面**：PySide6 五页面，也可纯命令行运行
+
+### 目的与边界
+
+**唯一目的：判断相机是否偏离官方原始基线，方便回滚到出厂状态。**
+
+它是一把尺子，不是修复工具。明确**不**代表：
+
+- ❌ 不能恢复保修 —— 设备是否被认定为非官方修改、保修是否有效，由索尼判断，本工具无法改变
+- ❌ 不能修复已损坏的硬件
+- ❌ 不能保证「回滚后就查不出痕迹」
+- ❌ 不解锁任何功能
+- ❌ **不作任何全设备恢复承诺** —— 即便后续写入能力完善，也只能说「**存在恢复的机会**」
+
+> 本工具帮助把状态拉回基线；它**不改变、也不能改变**保修、售后与责任认定。
+> 关于救砖：**我们提供的是方法与可能性，不是承诺。**
+
+```powershell
+cd tools\cst-6700-verifier
+python verify_scan.py --check     # 资源自检，不连相机
+python verify_scan.py --next      # 跑一批（拔插一次跑一批）
+python verify_scan.py --report    # 出差异清单
+```
+
+> 回滚（写回）功能**未随仓库分发**，代码层面也做了锁定。
+> 详见 [其 README](tools/cst-6700-verifier/README.md)。
+
+---
+
 ## 目录
 
 ```
@@ -223,6 +195,14 @@ tools/
   locate_string_owner.py  定位字符串归属文件
   full_unpack.py / list_tar.py / verify_sums.py / dend_check.py
   disasm_helper.py        AArch64 反汇编辅助
+  cst-6700-verifier/ **基线校验器**（只读，独立子项目）
+    README.md             使用说明、只读性证明、基线来源链
+    verify_scan.py        命令行入口
+    build.ps1             打包脚本
+    _lib/                 纯逻辑库（通道 / 扫描 / 台账 / AP 校验）
+    ui/                   PySide6 界面
+    res/                  探针与只读资源
+    third_party/          第三方许可（SDK 为 MIT）
 docs/
   01 容器 / 02 加密 / 03 校验 / 04 救砖规划 / 05 两代对比
   06 救砖与 EI 路线（fastboot 回滚思路、CineEI 补丁表）
@@ -263,6 +243,20 @@ DEND         = file[N-12 : N]
 
 已知风险（供使用者自行评估）：任何刷写类操作都存在变砖可能；
 本文档记录的部分机制涉及 boot 分区，误操作不可逆。
+
+---
+
+## 许可 / License
+
+**MIT** —— 见 [LICENSE](LICENSE)。
+
+任何人都可以自由使用、修改、分发、**商用**，只需保留版权与许可声明。
+LICENSE 末尾附了四条范围说明：只覆盖本仓库自有代码、不授予索尼固件任何权利、
+第三方组件保留原许可、不提供担保。
+
+> 仓库内 `tools/cst-6700-verifier/_lib/vendor/a6700_unlock/`
+> 是第三方 MIT 代码，版权归原作者，单独声明见
+> [`third_party/a6700_unlock-MIT.txt`](tools/cst-6700-verifier/third_party/a6700_unlock-MIT.txt)。
 
 ---
 
