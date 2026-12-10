@@ -1,4 +1,4 @@
-# CST-6700 Verifier v1.0.0
+# CST-6700 Verifier v1.1.0
 
 **Baseline verifier for Sony A6700 (ILCE-6700, FW v2.00).**
 Shows how many bytes — and which sectors — differ from the official factory baseline.

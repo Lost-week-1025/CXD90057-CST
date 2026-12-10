@@ -44,7 +44,7 @@ LOG_DIR = paths.LOGS
 LEDGER = LOG_DIR / "ledger.jsonl"
 FIELDS = paths.FIELDS
 
-TOOL_VERSION = "1.0.0"
+from . import __version__ as TOOL_VERSION
 SCHEMA = 1
 
 

@@ -25,9 +25,9 @@ from . import paths
 
 
 # ---------------------------------------------------------------- 安全开关
-# 回滚链路尚未经过真机验证，先锁死所有写类载荷。
-# 要启用：把 ALLOW_WRITE 改成 True，并同时放开 ui/app.py 的 ROLLBACK_LOCKED。
-ALLOW_WRITE = False
+# v1.2.0：写类载荷已在真机验证通过，默认放行。
+# 若要临时熔断，把 ALLOW_WRITE 改回 False 即可（无需改 UI）。
+ALLOW_WRITE = True
 WRITE_PAYLOADS = ("write_baseline.so", "undo_baseline.so")
 
 
@@ -274,8 +274,7 @@ def run_payload(payload: Path) -> bytes:
     """投递一个载荷，返回它的 16 字节摘要；**每次投递都写台账**。"""
     if not ALLOW_WRITE and payload.name in WRITE_PAYLOADS:
         raise RuntimeError(
-            "写类载荷 %s 已被锁定：回滚链路尚未验证。"
-            "如确需启用，请把 _lib/channel.py 的 ALLOW_WRITE 改为 True。"
+            "写类载荷 %s 已被熔断开关拦下：_lib/channel.py 的 ALLOW_WRITE 为 False。"
             % payload.name)
     from . import ledger as _lg
     lg = _lg.Ledger()

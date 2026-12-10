@@ -17,5 +17,5 @@
 """
 from __future__ import annotations
 
-__version__ = "1.0.0"
-__all__ = ["paths", "ledger", "channel", "scan", "patch", "verify"]
+__version__ = "1.1.0"
+__all__ = ["paths", "ledger", "channel", "scan", "patch", "verify", "cp"]

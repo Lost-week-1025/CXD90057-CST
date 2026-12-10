@@ -25,17 +25,18 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabe
                                QProgressBar, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from _lib import channel, ledger, paths, scan, verify
+from _lib import __version__ as LIB_VERSION
+from _lib import channel, cp, ledger, paths, scan
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 AUTHOR_EMAIL = "2504358486@qq.com"
 
 APP_NAME = "CST-6700 Verifier"
 APP_SUB = "A6700 · FW 2.00 · 基线扫描与恢复"
-VERSION = "1.0.0"
+VERSION = LIB_VERSION          # 单一来源：_lib/__init__.py
 
-# 回滚链路尚未经过真机验证 —— 界面上锁
-ROLLBACK_LOCKED = True
+# 回滚链路已在真机验证通过 —— 界面解锁
+ROLLBACK_LOCKED = False
 
 THEME = """
 QWidget { background:#14161a; color:#e6e8eb; font-family:'Microsoft YaHei UI','Segoe UI'; font-size:13px; }
@@ -258,7 +259,7 @@ class App(QMainWindow):
         sl.addSpacing(14)
 
         self.nav = QListWidget()
-        for name in ("概览", "基线扫描", "回滚与撤销", "AP 体检", "变更台账"):
+        for name in ("概览", "基线扫描", "回滚与撤销", "CP 参数组", "AP 体检", "变更台账"):
             QListWidgetItem(name, self.nav)
         self.nav.setCurrentRow(0)
         sl.addWidget(self.nav)
@@ -274,9 +275,11 @@ class App(QMainWindow):
         self.p_over = self._page_overview()
         self.p_scan = self._page_scan()
         self.p_back = self._page_rollback()
+        self.p_cp = self._page_cp()
         self.p_verify = self._page_verify()
         self.p_ledger = self._page_ledger()
-        for p in (self.p_over, self.p_scan, self.p_back, self.p_verify, self.p_ledger):
+        for p in (self.p_over, self.p_scan, self.p_back, self.p_cp,
+                  self.p_verify, self.p_ledger):
             self.stack.addWidget(p)
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self._refresh_overview()
@@ -333,6 +336,107 @@ class App(QMainWindow):
             self.over_log.appendPlainText("字段模型: %s" % e)
 
     # -------------------------------------------------------- 扫描
+    # -------------------------------------------------------- CP 参数组
+    def _page_cp(self) -> Page:
+        p = Page(
+            "CP 参数组",
+            "FL23 / Creative Look 一类功能的状态位：unit0（8,192 B）、unit1（28,672 B）。\n"
+            "核对与导出是只读的；恢复会把相机自管的参数组写回出厂值 —— "
+            "走相机自己的 Backup 命令，不写闪存扇区。")
+
+        self.cp_badge = QLabel("尚未核对")
+        self.cp_badge.setWordWrap(True)
+        self.cp_badge.setStyleSheet(
+            "background:#0f1a2b;color:#7dd3fc;padding:8px 12px;"
+            "border-radius:6px;font-weight:600")
+        p.lay.addWidget(self.cp_badge)
+
+        self.b_cp_status = QPushButton("只读核对")
+        self.b_cp_dump = QPushButton("导出当前值")
+        self.b_cp_restore = QPushButton("恢复出厂值")
+        self.b_cp_dump.setObjectName("ghost")
+        self.b_cp_restore.setObjectName("ghost")
+        self.b_cp_status.clicked.connect(self._cp_status)
+        self.b_cp_dump.clicked.connect(self._cp_dump)
+        self.b_cp_restore.clicked.connect(self._cp_restore)
+        p.row(self.b_cp_status, self.b_cp_dump, self.b_cp_restore)
+        p.lay.addWidget(p.log, 1)
+        self.cp_log = p.log
+        self._cp_sync_buttons()
+        return p
+
+    def _cp_sync_buttons(self) -> None:
+        """熔断开关或 ROLLBACK_LOCKED 生效时禁用恢复按钮。"""
+        try:
+            on = channel.ALLOW_WRITE and not ROLLBACK_LOCKED
+            self.b_cp_restore.setEnabled(on)
+            self.b_cp_restore.setToolTip(
+                "" if on else "写操作已被熔断开关关闭（_lib/channel.py: ALLOW_WRITE）")
+        except Exception:                                    # noqa: BLE001
+            pass
+
+    def _cp_set_badge(self, text: str, ok=None) -> None:
+        color = "#22c55e" if ok is True else ("#f59e0b" if ok is False else "#7dd3fc")
+        self.cp_badge.setText(text)
+        self.cp_badge.setStyleSheet(
+            "background:#0f1a2b;color:%s;padding:8px 12px;"
+            "border-radius:6px;font-weight:600" % color)
+
+    def _cp_status(self):
+        self._cp_set_badge("核对中…")
+        self.cp_log.appendPlainText("— CP 参数组核对 —")
+
+        def done(ok):
+            self._cp_set_badge(
+                "两个 unit 均为出厂值 ✅" if ok else "存在偏离 —— 可执行恢复", ok)
+
+        self._run(lambda: cp.status(log=self.cp_log.appendPlainText),
+                  done,
+                  lambda tb: (self.cp_log.appendPlainText(tb),
+                              self._cp_set_badge("核对失败", False)))
+
+    def _cp_dump(self):
+        self.cp_log.appendPlainText("— 导出当前值 —")
+
+        def done(files):
+            self.cp_log.appendPlainText("已导出：")
+            for f in files:
+                self.cp_log.appendPlainText("  %s" % f)
+
+        self._run(lambda: cp.dump(log=self.cp_log.appendPlainText),
+                  done,
+                  lambda tb: self.cp_log.appendPlainText(tb))
+
+    def _cp_restore(self):
+        if not (channel.ALLOW_WRITE and not ROLLBACK_LOCKED):
+            self._banner("写操作已被熔断开关关闭")
+            return
+        r = QMessageBox.question(
+            self, "确认恢复 CP 参数组",
+            "将把偏离的 CP 参数组写回出厂值。\n\n"
+            "· 写前先把原块备份到 _data/cp_backup/\n"
+            "· 写完立刻回读；不符会自动写回原块并中止\n"
+            "· 修正表之外的偏差会被拒绝，不会盲写\n"
+            "· 恢复后请正常关机再开机，回来再核对一次\n\n"
+            "继续吗？",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if r != QMessageBox.Yes:
+            self._banner("已取消")
+            return
+        self.cp_log.appendPlainText("— 恢复出厂值 —")
+        self._cp_set_badge("写入中…")
+
+        def done(rc):
+            ok = rc == 0
+            self._cp_set_badge(
+                "恢复完成（退出码 %s）" % rc if ok else "未写入 / 已回滚（退出码 %s）" % rc,
+                ok)
+
+        self._run(lambda: cp.restore(confirm=True, log=self.cp_log.appendPlainText),
+                  done,
+                  lambda tb: (self.cp_log.appendPlainText(tb),
+                              self._cp_set_badge("恢复失败", False)))
+
     def _page_scan(self) -> Page:
         p = Page("基线扫描",
                  "规则：一次插拔只跑一批。跑完提示后请拔插 USB，再点「跑下一批」。")
@@ -464,11 +568,11 @@ class App(QMainWindow):
     # -------------------------------------------------------- 回滚
     def _page_rollback(self) -> Page:
         p = Page("回滚与撤销",
-                 "本页仅做只读核对。写回与撤销在验证通过前保持锁定。")
+                 "写入前会先跑三态核对；状态不符会拒绝写入（这是保护，不是故障）。")
         if ROLLBACK_LOCKED:
             banner = QLabel(
-                "🔒 回滚功能已锁定：写回与撤销链路尚未经过真机验证。\n"
-                "基线扫描结果可以照常查看与导出；需要回滚请走命令行并自行承担风险。")
+                "🔒 回滚功能已锁定：写回与撤销链路已关闭（熔断开关）。\n"
+                "如需启用，请把 ui/app.py 的 ROLLBACK_LOCKED 改为 False。")
             banner.setStyleSheet(
                 "background:#3a2a12;color:#fbbf24;padding:10px 14px;"
                 "border-radius:8px;font-weight:600")

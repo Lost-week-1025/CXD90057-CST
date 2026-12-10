@@ -1,0 +1,59 @@
+{
+ "schema": 1,
+ "note": "No vendor byte content is shipped. Restore works by patching a block read from the user's own device with the correction table below.",
+ "units": [
+  {
+   "name": "unit0",
+   "key": "0x02A40001",
+   "size": 8192,
+   "factory_sha256": "91d5e04018cacae6afa1e16c19157ebcd72c7833a5de0d0c220bc963c22c066c",
+   "fl23_installed_sha256": "73110eca7ea9b154508bd85b30b7774edaa02af8b67832f4ce6854337033cb02",
+   "known_third_state_sha256": "7d79f81657ff2143dc620ecb056093d8214f0d6536375cf139807eabd7939d08",
+   "correction_from_third_state": [
+    {
+     "offset": 6480,
+     "length": 3,
+     "factory_hex": "e5ff09",
+     "observed_hex": "000000"
+    },
+    {
+     "offset": 6484,
+     "length": 3,
+     "factory_hex": "e5ff09",
+     "observed_hex": "000000"
+    },
+    {
+     "offset": 6488,
+     "length": 8,
+     "factory_hex": "c0ffc0ffc0ffc0ff",
+     "observed_hex": "0000000000000000"
+    },
+    {
+     "offset": 6544,
+     "length": 3,
+     "factory_hex": "d9ff0b",
+     "observed_hex": "000000"
+    },
+    {
+     "offset": 6548,
+     "length": 3,
+     "factory_hex": "d9ff0b",
+     "observed_hex": "000000"
+    },
+    {
+     "offset": 6552,
+     "length": 8,
+     "factory_hex": "c0ffc0ffc0ffc0ff",
+     "observed_hex": "0000000000000000"
+    }
+   ]
+  },
+  {
+   "name": "unit1",
+   "key": "0x02A4000D",
+   "size": 28672,
+   "factory_sha256": "64ceb9aa0279493eff598cc37e024b51e1573f678f73bdaf2c878f6147d9b209",
+   "correction_from_third_state": []
+  }
+ ]
+}
