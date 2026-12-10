@@ -42,12 +42,14 @@
 | [docs/07-platform-crossvalidation.md](docs/07-platform-crossvalidation.md) | 三平台对照（CXD90045 / CXD90057 / FX30 BK4） |
 | [docs/08-rollback-and-ei-rampatch.md](docs/08-rollback-and-ei-rampatch.md) | 回滚阶梯、EI 的 RAM 补丁路径 |
 | [docs/09-ap-mechanism.md](docs/09-ap-mechanism.md) | AP 机制、Powerful 实证、机型差异 |
+| [docs/71-v201-shell-build-and-verify.md](docs/71-v201-shell-build-and-verify.md) | **v2.01 外壳重打包实测**（含真机「发现新版本」现象） |
 | [docs/100-route-a-failed-ram-overlay.md](docs/100-route-a-failed-ram-overlay.md) | Route A 失败复盘（RAM overlay） |
 | [docs/104-appfw-emmc-vs-stock-diff.md](docs/104-appfw-emmc-vs-stock-diff.md) | 设备 appFw 与官方 stock 的逐字节差异 |
 | [docs/106-RULESET-2026-12-08.md](docs/106-RULESET-2026-12-08.md) | **MSC 时序规则集 M1–M17**（操作前必读） |
+| [docs/118-payload-delivery-ruleset.md](docs/118-payload-delivery-ruleset.md) | **载荷发送规则集**（7 步流程 / 红线 / 异常对照） |
 | [docs/111-comparison-based-modification-architecture.md](docs/111-comparison-based-modification-architecture.md) | 字段模型与探测原语（四层架构） |
 | [docs/116-toolkit-delivery-and-baseline-verification.md](docs/116-toolkit-delivery-and-baseline-verification.md) | **校验器交付与基线可复核验证** |
-| [tools/cst-6700-verifier/](tools/cst-6700-verifier/) | **基线校验器**（只读，独立子项目，含 README） |
+| [tools/cst-6700-verifier/](tools/cst-6700-verifier/) | **基线校验器**（检测 + 回滚，独立子项目，含 README） |
 | [docs/evidence/](docs/evidence/) | 真机验证照片与说明 |
 | [HANDOFF.md](HANDOFF.md) | 项目交接记录（含未完成事项） |
 | [GITHUB_RELEASE_PLAN.md](GITHUB_RELEASE_PLAN.md) | 本仓库的开源发布方案 |
@@ -99,18 +101,143 @@ L2 .sum        9 清单 / 88 条目 / 88 通过       PASS
 
 ### v2.00 → v2.01 重打包实测（2026-11-17）
 
-改 `FdatHeader[32]`（`versionMinor` `0x00 → 0x01`），重算 header CRC32、第一帧 L3 校验、DEND CRC32：
+**目的**：做一份「版本标签是 2.01、内部文件仍是 2.00」的包，用来验证
+**到底哪一层在做校验、哪一层只看版本号**。
+
+#### 做了什么
+
+版本号只存在于 `FdatHeader` 两个字节里，实测三个机型确认：
+
+| 字段 | 含义 | A6700 2.00 | FX30 1.05 | FX30 6.01 |
+|---|---|---|---|---|
+| `hdr[0x20]` | minor | `00` | `05` | `01` |
+| `hdr[0x21]` | major | `02` | `01` | `06` |
+| 显示 | `major.minor` | **2.00** | 1.05 | 6.01 |
+
+**所以「2.01 外壳」就是把 `hdr[0x20]` 从 `00` 改成 `01`，一个字节。**
+改完后按顺序重算三层：
+
+| 层 | 重算内容 | 变化 |
+|---|---|---|
+| **H** | header CRC32 @ `hdr[0x08:0x0C]` | `5D0B3237 → 9FD7F650` |
+| **L3** | 第 0 帧的 `sum16`（版本字节所在的帧） | 全 1,000,017 帧重算 |
+| **L1** | DEND CRC32 @ 文件尾 | `EABB5F09 → 5F8FFD51` |
+| **L2** | 各分区 `.sum` 清单 | **不需要动** —— 分区镜像一字节未改，88 条全过 |
+
+#### 结果：CST 校验器全绿
 
 ```
-原版 1,024,017,848 B  sha256 d3c7db5b…b847c  DEND EABB5F09
-新版 1,024,017,848 B  sha256 c35a00da…f07be1  DEND 5F8FFD51
-字节差异: 仅 2 个 4096 块（偏移 0x0 文件头、0x3d094000 DEND 区）
-重校验: L0 ✅  L1 ✅ 5F8FFD51 == 5F8FFD51  L3 ✅ bad=0  header ✅ v2.01  L2 ✅ 88/88
-VERDICT: PASS
+[L0] DATV/PROV/UDID/FDAT 链 OK   FDAT payload @0x9C len=1,024,017,680
+[L1] DEND  OK  stored=5F8FFD51 calc=5F8FFD51
+[L3] 帧    OK  frames=1,000,017 bad=0 endflag=1
+[H ] FDAT  OK  magic=UDTRFIRM v2.01 model=0x20030001
+[L2] .sum  OK  清单=9 条目=88 通过=88
+=== VERDICT: PASS ===
 ```
 
-**产物给真机后，菜单弹「发现新版本 2.01」** —— 这就是识别层不验签的直接证据。
-RSA 签名必然失效（无私钥），所以此产物**不能用于执行更新**。
+产物与母本**逐字节等长**（1,024,017,848 B）：
+
+```
+母本 BODYDATA.DAT   sha256 d3c7db5b…b847c
+新版 v2.01 壳       sha256 c35a00da…f07be1
+```
+
+#### 字节差异图：只有两处
+
+| 区域 | 是否相同 |
+|---|---|
+| 容器头 `0x00..0x9C`（DATV / PROV / UDID） | ✅ 完全相同 |
+| 尾部 IV（16 B） | ✅ 完全相同 |
+| 尾部 RSA 签名（256 B） | ✅ **原样保留** |
+| 第 0 帧密文 | ❌ 不同（版本字节在这一帧） |
+| 第 1 … 1,000,016 帧 | ✅ 完全相同 |
+| 尾部 DEND 记录（12 B） | ❌ 不同（CRC 必须变） |
+
+按 1 MiB 分块：**977 块里 975 块完全相同**，只有第 0 块与最后一块不同。
+> 说明「整轮重加密」是防御性做法 —— 实测只有第 0 帧密文真的变了，
+> 但脚本仍保留全量重加密，不依赖这个经验值。
+
+#### 真机现象（这一节的重点）
+
+把产物改名 `BODYDATA.DAT` 放进 SD 卡根目录，插卡 → 设置 → 版本 → 软件更新：
+
+> **机身更新 / 更新? 2.00 → 2.01**
+
+![真机识别](docs/evidence/a6700-v201-identified-on-camera.jpg)
+
+相机**认了这个包，并报出新版本号**。而这份包的 RSA 签名必然无效（无私钥）。
+这条现象就是：
+
+> **识别层（菜单"发现新版本"）不验签。**
+> **执行层（点「执行」后的升级器）才验签。**
+
+所以「能弹出更新提示」≠「能刷进去」。社区讨论里这两件事经常被混为一谈。
+
+#### 它过不了的那一关
+
+| 层 | 结果 | 原因 |
+|---|---|---|
+| CST 校验壳 L0/L1/L2/L3/H | ✅ PASS | 已重算 |
+| 身份识别（机型 / UDID） | ✅ PASS | 容器未动 |
+| **RSA 签名** | ❌ **必然失败** | 校验内容变了而签名是原来的；索尼私钥不可得 |
+| 相机菜单的「新版本检测」 | ⚠ 显示 2.01 | 识别层不验签（本文实测） |
+| 相机**升级器** | ❌ 会拒绝安装 | 执行层验签 |
+
+#### 升级器拒绝时的现场信号 ★ 本项目最重要的否定性凭证
+
+点「执行」后，相机**存储指示灯**呈现：
+
+> **慢闪 5 次 → 快闪 6 次**，如此反复。
+
+索尼官方对这个码的解释是 **「升级文件没有被正确复制」**。
+但这个解释是**笼统**的 —— 同一个码至少覆盖五种完全不同的原因：
+
+| # | 真实原因 | 相机能否区分 |
+|---|---|---|
+| 1 | 文件不在根目录 / 文件名不对 / 卡里有多份 `BODYDATA.DAT` | 能，但报同一个码 |
+| 2 | 复制不完整（截断） | 能，同一个码 |
+| 3 | 卡没按相机要求格式化 | 能，同一个码 |
+| 4 | **RSA 签名验证失败** | 能，**同一个码** |
+| 5 | 版本前提不满足（未先升到中间版本） | 能，同一个码 |
+
+**所以「慢 5 快 6」本身不能区分复制问题与签名问题。**
+
+我们这份包的复制方向已被逐项排除：
+
+| 检查项 | 实测 | 结论 |
+|---|---|---|
+| 卡上文件大小 | `1,024,017,848 B` | ✅ 完整 |
+| 卡上文件 sha256 | `c35a00da…f07be1` | ✅ 与构建产物**逐字节一致** |
+| 文件位置与命名 | 根目录 / `BODYDATA.DAT` / 仅一份 | ✅ 正确 |
+| 卡格式 | 相机内格式化 | ✅ 正确 |
+
+**复制方向全部排除** → 唯一剩下的是**第 4 项：RSA 签名验证失败**。
+
+> **结论：`红灯慢 5 快 6` ＋ `文件本身完好` = 签名被拒。**
+
+这条现象是本项目最重要的一条**否定性凭证**，它同时说明三件事：
+
+1. **只重算 L0/L1/L2/L3 的「校验壳」路线，不能让相机接受一个修改过的包。**
+   校验壳全绿，不等于能刷进去 —— 差的那一关是 RSA。
+2. **识别层与执行层的信任边界确实不同。**
+   同一个包，菜单认（报 2.01），升级器不认（签名拒）。
+3. **这划定了整个项目的边界。**
+   本仓库做的是**机制分析与可复现验证**，不是绕过签名；索尼私钥不可得，
+   这条路在密码学上就是封死的。
+
+**能用于**：版本识别层测试、确认「菜单版本显示」的来源、验证校验壳机制。
+**不能用于**：真的把 2.01 装上。
+
+> 完整诊断见 [docs/73-led-code-5-6-diagnosis.md](docs/73-led-code-5-6-diagnosis.md)
+> 与 [docs/74-led-5-6-elimination-and-control.md](docs/74-led-5-6-elimination-and-control.md)。
+
+#### 安全边界
+
+全程**未点击「执行」**。只要不点，`nflasha15` / `nflasha5` / `appFw.so` **一个字节都不会变**，
+拔卡断电即恢复原状。
+
+> 完整记录（含工具修正、SD 卡回滚步骤、逐块差异）见
+> [docs/71-v201-shell-build-and-verify.md](docs/71-v201-shell-build-and-verify.md)。
 
 ---
 
@@ -149,11 +276,13 @@ python tools\dump_appfw.py
 
 `tools/cst-6700-verifier/` —— 判断**设备上有多少字节、在哪些扇区**与官方 v2.00 出厂状态不一致。
 
-- **纯只读**：三个探针的系统调用集合为 `openat/close/write/pread64/fsync`，
+- **检测阶段纯只读**：探针的系统调用集合为 `openat/close/write/pread64/fsync`，
   **不含 `pwrite64`**；源码里 `O_RDWR` 与 `pwrite` 出现次数均为 0
 - **基线来自官方包**：`BODYDATA.DAT`（MD5 `92cefb20…`）→ FDAT → 分区镜像 → AES-XTS → CRC32
 - **覆盖完整**：313 个字段扇区全部落在官方镜像范围内，跳过 0
 - **自带界面**：PySide6 五页面，也可纯命令行运行
+- **可核对/恢复 CP 参数组**：第三方工具恢复后留下的残留状态，可拉回出厂值
+  （写的是相机自管参数组，走相机自己的 Backup 命令，不写闪存扇区）
 
 ### 目的与边界
 

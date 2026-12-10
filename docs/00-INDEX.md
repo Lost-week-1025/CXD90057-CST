@@ -12,6 +12,9 @@
 | [02-crypto.md](02-crypto.md) | 第四代 `AesCbcCrypter` |
 | [03-integrity.md](03-integrity.md) | 三层校验 L1 / L2 / L3 |
 | [10-update-mechanism-static.md](10-update-mechanism-static.md) | 更新机制静态分析 |
+| [71-v201-shell-build-and-verify.md](71-v201-shell-build-and-verify.md) | **v2.01 外壳重打包实测：识别层不验签的现场记录** |
+| [73-led-code-5-6-diagnosis.md](73-led-code-5-6-diagnosis.md) | **升级器拒绝的现场信号：慢5快6 与签名失败的判定** |
+| [74-led-5-6-elimination-and-control.md](74-led-5-6-elimination-and-control.md) | 慢5快6 的逐项排除与控制 |
 | [48-emmc-dump-is-ciphertext.md](48-emmc-dump-is-ciphertext.md) | 为什么直接 dump 是密文 |
 
 ## 二、平台对照
@@ -59,7 +62,7 @@
 | [114-self-service-baseline-restore.md](114-self-service-baseline-restore.md) | 第三方自助流程 |
 | [115-modular-library-and-ui.md](115-modular-library-and-ui.md) | 模块化库与界面 |
 | [116-toolkit-delivery-and-baseline-verification.md](116-toolkit-delivery-and-baseline-verification.md) | **校验器交付与基线验证** |
-| [tools/cst-6700-verifier/](../tools/cst-6700-verifier/) | 校验器本体（含独立 README） |
+| [tools/cst-6700-verifier/](../tools/cst-6700-verifier/) | 校验器本体（基线扫描 + **CP 参数组核对/恢复**） |
 
 ## 七、功能研究
 
